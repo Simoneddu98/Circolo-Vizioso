@@ -30,6 +30,7 @@ import { CameraWork } from './camerawork.js';
 import { isTouchDevice, TouchControls } from './touch.js';
 import { Serata } from './serata/director.js';
 import { Racconto } from './storia/racconto.js';
+import { creaBacheca } from './storia/bacheca.js';
 import { setupPorta } from './porta.js';
 import { Plus } from './plus.js';
 import { creaPlusUI } from './plusui.js';
@@ -187,6 +188,7 @@ async function load() {
   serata = optional('serata', () => new Serata(ctx, tv));    // la serata a brani (modalità storia)
   ctx.serata = serata;
   racconto = serata && optional('storia', () => new Racconto(ctx, serata));   // "La storia": prende il posto della serata se scelta
+  ctx.bacheca = optional('bacheca', () => creaBacheca(ctx));   // la bacheca delle idee della scatola nera (muro sud)
   smoke = new SmokeSystem(root, CONFIG);
   player.spawn(spawn.pos, spawn.yaw, spawn.eye);
   renderer.shadowMap.needsUpdate = true;
