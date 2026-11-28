@@ -17,7 +17,7 @@ build() {
   local OUT=$1 ED=$2 DROP=$3
   mkdir -p $OUT
   rsync -a --delete --exclude '.DS_Store' circolo-game/src/ $OUT/src/
-  rsync -a --delete --exclude '.DS_Store' --exclude 'partita.mp4' circolo-game/assets/ $OUT/assets/
+  rsync -a --delete --exclude '.DS_Store' circolo-game/assets/ $OUT/assets/
   rsync -a --delete --exclude '.DS_Store' circolo-game/vendor/ $OUT/vendor/
   cp circolo-game/index.html $OUT/index.html
   # l'edizione è fissa in questa cartella: si riscrive la riga di src/edizione.js e si controlla che sia cambiata

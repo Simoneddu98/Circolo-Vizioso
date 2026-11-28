@@ -17,7 +17,7 @@ export const CONFIG = {
   assets: {
     scene: v('./assets/circolo.glb'),
     collision: v('./assets/circolo_collision.glb'),
-    video: './assets/partita.mp4',          // opzionale: se manca, lo schermo usa la partita disegnata su canvas
+    video: v('./assets/partita.mp4'),       // partita in loop (Pexels #11918917, licenza Pexels); se non si carica, partita disegnata
     hands: v('./assets/hands.glb'),            // mani in prima persona (pose: rilassata, bicchiere, sigaretta)
     food: v('./assets/cibo.glb'),
     porta: v('./assets/porta.glb'),            // porta d'ingresso (Door.blend), si apre nella storia              // serata, secondo brano: hamburger, bibita e telefono (pizza e kebab sono in codice)
@@ -144,8 +144,9 @@ export const CONFIG = {
   tv: {
     // 'off'  = partita disegnata su canvas (nessuna richiesta di rete in più)
     // 'auto' = usa assets/partita.mp4 se il server lo trova (se manca, il browser registra un 404 in console)
-    // 'on'   = usa sempre il video
-    videoMode: 'off',
+    // 'on'   = usa sempre il video (se non si carica, torna la partita disegnata); il tabellone si disegna sopra
+    videoMode: 'on',
+    videoWidth: 768, videoHeight: 432,      // tela su cui si copia il video con il tabellone
     canvasWidth: 512,
     canvasHeight: 288,
     fps: 30,
