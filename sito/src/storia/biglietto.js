@@ -1,5 +1,6 @@
-// "La storia": Cronico ti consegna il biglietto in mano. Tre tempi:
-//   tendi  Cronico fa il gesto e il biglietto è nella sua mano (segue l'osso della mano destra); la tua mano sale
+// "La storia": Cronico ti consegna il biglietto in mano. Quattro tempi:
+//   avvicina  se sei lontano (il dialogo si apre anche a due metri) Cronico fa due passi verso di te
+//   tendi  Cronico tende il braccio, il biglietto è sul suo palmo (segue l'osso della mano destra); la tua mano sale
 //   vola   il biglietto passa dalla sua mano alla tua (stesso attacco della sigaretta, così non c'è salto)
 //   leggi  lo tieni davanti agli occhi e si legge (solo il nome del circolo); poi la mano si abbassa e il biglietto va in tasca
 // Senza mani in prima persona (hands.glb mancante) si salta tutto: finisce subito.
@@ -9,6 +10,7 @@ import { ArmIK } from '../ik.js';
 const W = 0.1, H = 0.05, D = 0.002;                  // metri: un biglietto del cinema
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _r = new THREE.Quaternion(), _e = new THREE.Euler();
 const Y = new THREE.Vector3(0, 1, 0);
+const _ik = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 const lisce = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 
 function disegna(cfg) {
@@ -60,14 +62,48 @@ export class Consegna {
     this.npc = npc; this.onDone = onDone; this.t = 0;
     this.braccio = new ArmIK(npc, 'Right');
     this.mano = this.braccio.ok ? this.braccio.hand : null;
+    // Asse del palmo misurato sui vertici della mano (STORIA.consegna.manoCronico.palmo), non ricavato dalla posa
+    // dell'animazione con calibratePalm: quella sceglie tra ±X e ±Z secondo la clip del momento (idle, camminata,
+    // parlato), così la mano girava di 90° o 180° e il biglietto finiva di taglio accanto alla mano o sotto il palmo.
+    if (this.braccio.ok) this.braccio.palm = new THREE.Vector3(...C.manoCronico.palmo);
     this.mesh = creaMeshBiglietto(bigl);
+    this.mesh.visible = false;                      // compare in mano quando lui è arrivato
     ctx.scene.add(this.mesh);
-    if (C.clip) ctx.npcs.playOnce(npc, C.clip);
-    ctx.hands.hold('Hand_Cigarette');               // la tua mano sale, ancora vuota
-    this.fase = 'tendi';
+    this.fase = 'avvicina';
+    this._passi(true);
   }
 
-  // il braccio destro di Cronico si tende verso di te (w = 0: posa dell'animazione, 1: braccio teso)
+  // Cronico si ferma a C.distanza da te; se è già lì si parte subito col braccio
+  _passi(inizio) {
+    const npc = this.npc, p = this.ctx.player.position, u = npc.userData;
+    const d = Math.hypot(p.x - npc.position.x, p.z - npc.position.z);
+    if (inizio && d > this.cfg.distanza + 0.15 && u.walk_clip) {
+      this.ctx.npcs.setLoop(npc, u.walk_clip, u.walk_speed ? this.cfg.passo / u.walk_speed : 1, 0.25);
+      this.cammina = true;
+      return;
+    }
+    if (this.cammina && u.idle_clip) this.ctx.npcs.setLoop(npc, u.stand_clip ?? u.idle_clip, 1, 0.3);
+    this.cammina = false;
+    if (this.cfg.clip) this.ctx.npcs.playOnce(npc, this.cfg.clip);
+    this.ctx.hands.hold('Hand_Cigarette');          // la tua mano sale, ancora vuota
+    this.mesh.visible = true;
+    this.fase = 'tendi'; this.t = 0;
+  }
+
+  _avvicina(dt) {
+    const npc = this.npc, q = npc.position, p = this.ctx.player.position, C = this.cfg;
+    const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz);
+    let a = Math.atan2(dx, dz) - npc.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a));
+    npc.rotation.y += a * Math.min(1, dt * 8);
+    if (!this.cammina || d <= C.distanza || this.t > 4) { this._passi(false); return; }
+    const step = Math.min(d - C.distanza, C.passo * dt);
+    q.x += (dx / d) * step; q.z += (dz / d) * step;
+    this.ctx.collisions?.resolve(q, 0.2);
+  }
+
+  // Il braccio destro di Cronico si tende verso di te. w = 0: posa dell'animazione, 1: braccio teso. Si risolve sempre la
+  // posa piena e poi ogni osso va dalla rotazione dell'animazione a quella dell'IK per w: così all'inizio e alla fine non c'è
+  // lo scatto di un braccio già risolto dall'IK che torna di colpo all'animazione.
   _braccio(w) {
     const R = this.braccio, C = this.cfg;
     if (!R?.ok) return;
@@ -75,16 +111,23 @@ export class Consegna {
     const npc = this.npc, p = this.ctx.player.position;
     npc.updateWorldMatrix(true, true);
     R.begin();
+    const bones = [R.upper, R.fore, R.hand];
     const q = npc.getWorldQuaternion(new THREE.Quaternion());
     const right = new THREE.Vector3(-1, 0, 0).applyQuaternion(q);
-    if (!R.palm) R.calibratePalm(right.clone().negate());
     const S = R.upper.getWorldPosition(new THREE.Vector3());
     const dir = new THREE.Vector3(p.x - S.x, 0, p.z - S.z).normalize();
     const T = S.clone().addScaledVector(dir, C.braccio.avanti).addScaledVector(Y, -C.braccio.giu);
-    const cur = R.hand.getWorldPosition(new THREE.Vector3());
     const pole = new THREE.Vector3(0, -1, 0).addScaledVector(right, C.braccio.gomitoFuori);
-    R.solveHinge(cur.lerp(T, w), pole);
-    R.orientHand(dir, Y, w);
+    R.solveHinge(T, pole);
+    // dita verso di te, un po' in giù; palmo in su, inclinato verso di te
+    const dita = dir.clone().addScaledVector(Y, -C.braccio.ditaGiu);
+    const palmo = Y.clone().addScaledVector(dir, C.braccio.palmoVersoTe);
+    R.orientHand(dita, palmo, 1);
+    if (w < 1) {
+      bones.forEach((b, i) => _ik[i].copy(b.quaternion));
+      bones.forEach((b, i) => b.quaternion.copy(R.anim[i]).slerp(_ik[i], w));
+      R.upper.updateWorldMatrix(false, true);
+    }
     R.end();
   }
 
@@ -97,23 +140,46 @@ export class Consegna {
     return out;
   }
 
-  // il biglietto nella mano di Cronico: posa trovata per ricerca sulla geometria della mano (nessun punto dentro, contatto su
-  // entrambe le facce, faccia verso di te); è relativa all'osso, quindi segue il braccio. Senza osso: davanti al suo petto.
+  // Il biglietto sul palmo di Cronico. pos e rot sono nel sistema del palmo (x di lato, y lungo le dita, z fuori dal palmo),
+  // costruito sull'osso della mano con l'asse del palmo misurato sulla mesh: così il biglietto segue la mano qualunque sia
+  // la posa. Senza osso: davanti al suo petto.
   _inManoDiCronico() {
     const C = this.cfg, m = this.mesh;
     if (!this.mano) { this._dallaMano(_p); m.position.copy(_p); m.quaternion.copy(this.ctx.camera.quaternion); m.scale.setScalar(C.ingrandisci); return; }
     const k = C.manoCronico;
-    this.mano.getWorldQuaternion(_q);
+    if (!this.qPalmo) {
+      const n = new THREE.Vector3(...k.palmo).normalize();
+      const lato = new THREE.Vector3().crossVectors(Y, n);
+      this.qPalmo = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(lato, Y, n));
+    }
+    this.mano.getWorldQuaternion(_q).multiply(this.qPalmo);
     this.mano.getWorldPosition(m.position).add(_s.set(...k.pos).applyQuaternion(_q));
     m.quaternion.copy(_q).multiply(_r.setFromEuler(_e.set(...k.rot)));
     m.scale.setScalar(k.scala);
+  }
+
+  // Lo sguardo scende verso la mano di Cronico mentre te la porge (da vicino starebbe sotto l'inquadratura) e torna dritto
+  // quando leggi: punta un punto tra la sua mano e il suo viso.
+  _guarda(dt, suMano) {
+    const ctx = this.ctx, pl = ctx.player, C = this.cfg;
+    let want = C.sguardo.dritto;
+    if (suMano && this.mano) {
+      const eye = ctx.camera.getWorldPosition(_p);
+      const h = this.mano.getWorldPosition(_s);
+      const y = h.y + (this.braccio.upper.getWorldPosition(new THREE.Vector3()).y + 0.3 - h.y) * C.sguardo.versoViso;
+      want = Math.atan2(y - eye.y, Math.hypot(h.x - eye.x, h.z - eye.z));
+    }
+    pl.pitch += (want - pl.pitch) * Math.min(1, dt * C.sguardo.velocita);
   }
 
   update(dt) {
     if (!this.fase) return;
     const ctx = this.ctx, C = this.cfg, cam = ctx.camera;
     this.t += dt;
-    if (this.fase === 'tendi') {
+    if (C.sguardo && this.fase !== 'fine') this._guarda(dt, this.fase === 'tendi' || this.fase === 'vola');
+    if (this.fase === 'avvicina') {
+      this._avvicina(dt);
+    } else if (this.fase === 'tendi') {
       this._braccio(lisce(this.t / (C.tendi * 0.6)));
       this._inManoDiCronico();
       if (this.t >= C.tendi) {
@@ -150,6 +216,7 @@ export class Consegna {
 
   _chiudi() {
     this.braccio?.release();
+    this.cammina = false;
     this.mesh?.removeFromParent();
     this.mesh = null;
     this.fase = null;
@@ -160,6 +227,8 @@ export class Consegna {
   cancel() {
     if (!this.fase && !this.mesh) return;
     this.braccio?.release();
+    if (this.cammina && this.npc?.userData.idle_clip) this.ctx.npcs.setLoop(this.npc, this.npc.userData.stand_clip ?? this.npc.userData.idle_clip, 1, 0.3);
+    this.cammina = false;
     this.mesh?.removeFromParent();
     this.mesh = null;
     this.fase = null;

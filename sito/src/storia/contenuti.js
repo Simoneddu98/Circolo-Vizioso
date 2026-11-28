@@ -66,7 +66,13 @@ export const STORIA = {
   // il biglietto che Cronico ti mette in mano (src/storia/biglietto.js); pos/rot sono nell'attacco della mano (come la sigaretta)
   consegna: {
     clip: null,                             // nessun gesto: il braccio destro si tende con l'IK (src/ik.js)
-    braccio: { avanti: 0.5, giu: 0.12, gomitoFuori: 0.3 },   // metri dalla spalla: quanto avanti e quanto in basso rispetto ad essa
+    // Polso a ~85% dell'allungamento (braccio lungo 0.47 m): prima era a 0.51 m dalla spalla, oltre la portata, e il braccio
+    // restava stirato e dritto. ditaGiu e palmoVersoTe inclinano la mano come chi porge qualcosa.
+    braccio: { avanti: 0.36, giu: 0.2, gomitoFuori: 0.3, ditaGiu: 0.15, palmoVersoTe: 0.35 },   // metri dalla spalla
+    distanza: 1.0,                          // metri: se sei più lontano (il dialogo si apre anche a 2 m) Cronico fa qualche passo e si ferma qui
+    // lo sguardo scende tra la sua mano e il suo viso mentre te la porge, poi torna dritto (radianti di beccheggio)
+    sguardo: { versoViso: 0.4, velocita: 4, dritto: -0.08 },
+    passo: 1.1,                             // m/s mentre si avvicina
     sopra: 'Circolo Vizioso',
     tendi: 1.0,                             // secondi: lui tende il biglietto, la tua mano sale
     vola: 0.55,                             // secondi: dalla sua mano alla tua
@@ -78,10 +84,12 @@ export const STORIA = {
     // testo dritto e la faccia verso di te nella posa di lettura (`lettura`).
     pos: [0.04885, 0.00688, 0.01337], rot: [-2.17104, 0.00732, 0.00422],
     ingrandisci: 1.35,                      // il biglietto nella mano di Cronico è più grande, così da lontano si vede
-    // Nella mano di Cronico (osso della mano, in metri). La sua mano è una sola mesh, senza dita da muovere: aperta a palmo in su
-    // con le dita verso di te. Il biglietto sta sopra il palmo (non sul polso), a 10 cm dal polso lungo la mano, inclinato verso
-    // di te con il testo dritto; controllato sui punti della mano (nessuno dentro il biglietto). scala = ingrandisci
-    manoCronico: { pos: [-0.01, 0.1, -0.048], rot: [-2.89159, 0, 0], scala: 1.35 },
+    // Sul palmo di Cronico. La sua mano è una sola mesh a coppa, senza dita da muovere. palmo: normale del palmo nello spazio
+    // dell'osso della mano, misurata sui vertici (le dita si chiudono da quella parte); pos (metri) e rot sono nel sistema del
+    // palmo (x di lato, y lungo le dita, z fuori dal palmo). Il biglietto poggia sul bordo della coppa (polpastrelli, base
+    // del pollice, tallone della mano) senza punti della mano dentro, a 10 cm dal polso, inclinato verso di te col testo
+    // dritto per chi guarda dalla parte delle dita. scala = ingrandisci
+    manoCronico: { palmo: [0.90227, 0, 0.43118], pos: [-0.015, 0.1037, 0.0442], rot: [-0.3, 0, Math.PI], scala: 1.35 },
     // polso girato perché la faccia del biglietto guardi verso di te, col testo dritto
     lettura: { pose: { pos: [-0.0331, -0.11, -0.306], rot: [1.9208, -0.2249, 0] }, durata: 0.6 },
   },
