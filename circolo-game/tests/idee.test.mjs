@@ -46,3 +46,15 @@ test('foglio irraggiungibile: l\'idea resta nel browser e non si rompe niente', 
   assert.deepEqual(await I.leggi('casa', 3), []);
   delete globalThis.fetch;
 });
+
+test('bacheca: tutte le idee dal foglio (senza ?domanda=), ripulite; senza archivio nessuna', async () => {
+  const calls = [];
+  globalThis.fetch = async (url) => { calls.push(url); return { ok: true, json: async () => [{ domanda: 'casa', testo: 'Una  voce' }, { domanda: 'paura', testo: '' }] }; };
+  const I = new Idee(cfg({ tipo: 'foglio', url: 'https://script.google.com/macros/s/ID/exec' }));
+  assert.deepEqual(await I.tutte(10), [{ domanda: 'casa', testo: 'Una voce' }]);
+  assert.equal(calls[0], 'https://script.google.com/macros/s/ID/exec');
+  assert.deepEqual(await new Idee(cfg(null)).tutte(), []);
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  assert.deepEqual(await I.tutte(), []);
+  delete globalThis.fetch;
+});

@@ -20,6 +20,12 @@ export class Idee {
     try { this.local = JSON.parse(localStorage.getItem(LOCAL) || '{}') || {}; } catch { /* niente salvataggi */ }
   }
 
+  // rilegge le idee di questo browser (la scatola nera e la bacheca hanno ognuna la sua istanza)
+  ricaricaLocale() {
+    try { this.local = JSON.parse(localStorage.getItem(LOCAL) || '{}') || {}; } catch { /* niente salvataggi */ }
+    return this.local;
+  }
+
   _saveLocal() { try { localStorage.setItem(LOCAL, JSON.stringify(this.local)); } catch { /* ok */ } }
 
   get foglio() { const a = this.cfg.archivio; return a?.tipo === 'foglio' && !!a.url; }
@@ -28,7 +34,7 @@ export class Idee {
   async invia(domanda, testo) {
     const t = pulisci(testo, this.cfg.lunghezza);
     if (t.length < 3) return false;
-    (this.local[domanda] ??= []).unshift({ testo: t, mio: true });
+    (this.local[domanda] ??= []).unshift({ testo: t, mio: true, quando: Date.now() });
     this._saveLocal();
     if (!this.online) return true;
     const a = this.cfg.archivio;
@@ -44,6 +50,26 @@ export class Idee {
       });
     } catch { /* senza rete l'idea resta almeno qui */ }
     return true;
+  }
+
+  // tutte le idee dell'archivio online, di qualunque domanda, le più recenti prima (per la bacheca del circolo).
+  // Il foglio Google restituisce solo quelle visibili (colonna "visibile"); senza archivio: nessuna.
+  async tutte(n = 40) {
+    const a = this.cfg.archivio;
+    let url = null, opt = {};
+    if (this.foglio) url = a.url;
+    else if (this.online) {
+      url = `${a.url}/rest/v1/${a.tabella}?select=domanda,testo&order=creato.desc&limit=${n}`;
+      opt = { headers: { apikey: a.chiave, Authorization: `Bearer ${a.chiave}` } };
+    }
+    if (!url) return [];
+    try {
+      const r = await fetch(url, opt);
+      if (!r.ok) return [];
+      const rows = await r.json();
+      return (Array.isArray(rows) ? rows : []).slice(0, n)
+        .map((x) => ({ domanda: String(x.domanda ?? ''), testo: pulisci(x.testo, this.cfg.lunghezza) })).filter((x) => x.testo);
+    } catch { return []; }
   }
 
   // le idee di altre persone per una domanda (dall'archivio online; senza archivio non ce ne sono)
