@@ -32,6 +32,7 @@ import { Serata } from './serata/director.js';
 import { Racconto } from './storia/racconto.js';
 import { creaBacheca } from './storia/bacheca.js';
 import { setupPorta } from './porta.js';
+import { creaJukebox } from './jukebox.js';
 import { Plus } from './plus.js';
 import { creaPlusUI } from './plusui.js';
 import { creaTastoAudio } from './audiosession.js';
@@ -191,6 +192,7 @@ async function load() {
   const conRacconto = ui.el.enterButtons.some((b) => b.dataset.modo === 'racconto');
   racconto = serata && conRacconto && optional('storia', () => new Racconto(ctx, serata));
   ctx.bacheca = optional('bacheca', () => creaBacheca(ctx));   // la bacheca delle idee della scatola nera (muro sud)
+  creaJukebox(ctx).then((j) => { ctx.jukebox = j; }).catch((e) => console.error('[circolo] jukebox', e));   // i due jukebox (dopo la scena)
   smoke = new SmokeSystem(root, CONFIG);
   player.spawn(spawn.pos, spawn.yaw, spawn.eye);
   renderer.shadowMap.needsUpdate = true;

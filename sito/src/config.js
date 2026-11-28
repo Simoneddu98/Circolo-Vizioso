@@ -23,6 +23,22 @@ export const CONFIG = {
     porta: v('./assets/porta.glb'),            // porta d'ingresso (Door.blend), si apre nella storia              // serata, secondo brano: hamburger, bibita e telefono (pizza e kebab sono in codice)
   },
 
+  // i due jukebox (src/jukebox.js): x = centro, muro = z del muro a cui si appoggiano, verso = da che parte guarda
+  // (+1 verso +Z, -1 verso -Z), altezza reale in metri. Suonano il Jukebox plus del brano (`lotto`), se sbloccato
+  jukebox: {
+    lotto: 'jukebox-cinema',
+    stacco: 0.04,                           // metri tra il retro e il muro
+    modelli: [
+      { nome: 'Jukebox_Classic', url: v('./assets/jukebox_classic.glb'), x: -2.9, muro: -4.0, verso: 1, altezza: 1.5 },   // accanto al maxischermo
+      { nome: 'Jukebox_Rocket', url: v('./assets/jukebox_rocket.glb'), x: -4.6, muro: 4.0, verso: -1, altezza: 1.5 },     // accanto alla porta
+    ],
+    testi: {
+      suona: 'Suona il jukebox',
+      chiuso: 'Jukebox',
+      codice: 'Il jukebox si accende con un codice. Se l\'hai ricevuto, scrivilo qui e sblocchi il Jukebox del brano.',
+    },
+  },
+
   player: {
     radius: 0.3,
     walkSpeed: 1.4,
