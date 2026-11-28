@@ -1030,11 +1030,11 @@ export const CONFIG = {
   edizione: EDIZIONE,
   edizioni: {
     instagram: { entra: [{ modo: 'racconto', label: 'Entra' }] },                  // sito/: il link di Instagram
-    libero: { entra: [{ modo: 'libero', label: 'Entra', sub: SERATA.ui.liberoSub }] },   // sito-libero/
+    libero: { entra: [{ modo: 'racconto', label: 'Entra', sub: 'Tutto aperto, anche i brani non ancora usciti' }] },   // sito-libero/
     sviluppo: { domanda: SERATA.ui.scegli, entra: [                                // solo in locale
       { modo: 'storia', label: SERATA.ui.storia, sub: SERATA.ui.storiaSub, accesso: 'serata' },
       { modo: 'libero', label: SERATA.ui.libero, sub: SERATA.ui.liberoSub },
-      { modo: 'racconto', label: STORIA.ui.label, sub: STORIA.ui.sub }] },
+      { modo: 'racconto', label: STORIA.ui.label, sub: STORIA.ui.sub }] },   // (in locale anche la serata e il vecchio libero)
   },
 
   // giochi plus sbloccati con un codice personale (src/plus.js; database e funzione riscatta(): supabase/schema.sql).

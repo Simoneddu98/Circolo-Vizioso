@@ -1,3 +1,7 @@
+// Il gioco unico (STORIA.unico, la modalità di default): il circolo è aperto e ogni porta porta in un posto con il suo gioco
+// (porta d'ingresso → cinema, porta accanto al maxischermo → stanzetta del fumo, porta nuova → strada fino a casa; la scatola
+// nera sta sul bancone). Niente passi obbligati né dialoghi che ti portano in giro; i brani non ancora usciti hanno la porta
+// chiusa (src/accesso.js). Con unico: false resta la vecchia "storia" a capitoli, qui sotto.
 // "La storia" (modalità a capitoli): primo capitolo, il cinema. Ha la stessa interfaccia della regia della serata
 // (begin, update, key, freeze, cursorFree, decorate, startNode, action, ...): quando si sceglie questa modalità main.js la
 // mette al posto della serata, che resta com'è. Usa l'interfaccia della serata (overlay) e il quiz del cinema.
@@ -33,8 +37,10 @@ export class Racconto {
     this.inCinema = false;
     const B = this.cfg.biglietto;
     let passi = this.cfg.passi;
+    this.unico = this.cfg.unico !== false;
+    if (this.unico) passi = [{ goal: 'giro', text: this.cfg.giro }];
     const F = this.cfg.fermaDopo;                                    // contenuto ancora chiuso: la storia finisce qui
-    this.fermata = !!F && !aperto(F.contenuto);
+    this.fermata = !this.unico && !!F && !aperto(F.contenuto);
     if (this.fermata) passi = [...passi.slice(0, passi.findIndex((x) => x.goal === F.passo) + 1), F.ultimo];
     this.steps = passi.map((s) => ({ ...s, text: s.text.replace('{fila}', B.fila).replace('{posto}', B.posto),
       locked: s.locked }));
@@ -70,6 +76,15 @@ export class Racconto {
 
   begin() {
     this.mode = 'racconto';
+    if (this.unico) {                                            // tutto aperto, nessuno ti viene a prendere
+      this.progress.useSteps(this.steps, {}, this.cfg.storageKeyUnico);
+      for (const n of ['nicola_ciao', 'benvenuto']) this.ctx.dialogue.seen.add(n);
+      this._preparaEst();
+      if (this.bbox) this.bbox.visible = true;
+      this.stage = 'idle';
+      this.wait = 0;
+      return;
+    }
     this.progress.useSteps(this.steps, this.cfg.requires, this.cfg.storageKey);
     // niente giro iniziale: i personaggi sono già in giro e Cronico ti aspetta con il biglietto
     for (const n of ['nicola_ciao', 'benvenuto']) this.ctx.dialogue.seen.add(n);
@@ -98,6 +113,7 @@ export class Racconto {
 
   // PROVA: i punti a cui si può saltare dal menu di pausa
   get provaPunti() {
+    if (this.unico) return null;
     return [['porta', 'Cronico alla porta'], ['biglietto', 'Dentro il cinema'], ['uscita', 'Dopo il film (uscita)'],
       ['rafka', 'Capitolo 2: Rafka'], ['fumo', 'Dentro la stanzetta'], ['esodo', 'Capitolo 3: se ne vanno tutti'],
       ['lyuce', 'Capitolo 3: Lyuce e la scatola'], ['rientro', 'Capitolo 4: rientrano tutti'], ['kappa', 'Capitolo 4: Kappa'],
@@ -105,7 +121,7 @@ export class Racconto {
   }
 
   jumpTo(goal) {
-    if (!this.story) return;
+    if (!this.story || this.unico) return;
     const ctx = this.ctx;
     clearTimeout(this.titleT);
     this._stopFilm();
@@ -177,6 +193,7 @@ export class Racconto {
     this.stage = 'idle';
     this.wait = 1.5;
     this.ctx.dialogue.seen.clear();
+    if (this.unico && this.bbox) this.bbox.visible = true;
   }
 
   // ------------------------------------------------------------------ servizi chiamati da dialoghi e main
@@ -187,6 +204,7 @@ export class Racconto {
   }
 
   startNode(npc) {
+    if (this.unico) return null;                                 // i personaggi parlano dei fatti loro
     if (this.story && this.progress.goal === 'presto' && npc.userData.npc_name === 'Lyuce' && this.stage === 'idle') return this.cfg.lyuce.nodoPresto;
     if (!this.story || !['vaAllaPorta', 'aspetta'].includes(this.stage)) return null;
     const goal = this.progress.goal, name = npc.userData.npc_name;
@@ -292,7 +310,7 @@ export class Racconto {
       const s = ctx.porta?.soglia;
       if (!s || ctx.player.position.z > s.z + this.cfg.buio) this._enterCinema();
     }
-    if (this.inCinema && this.progress.goal === 'uscita' && this.stage === 'cinema') {
+    if (this.inCinema && this.stage === 'cinema' && (this.unico ? this.filmVisto : this.progress.goal === 'uscita')) {
       const e = this.room.exitPoint;
       if (Math.hypot(ctx.player.position.x - e.x, ctx.player.position.z - e.z) < 0.85) this._exitCinema();
     }
@@ -305,6 +323,7 @@ export class Racconto {
       return;
     }
     if (this.wait > 0) { this.wait -= dt; return; }
+    if (this.unico) return;
     const goal = this.progress.goal;
     if (goal === 'cronico') {                                    // aspetta con il biglietto; se non gli parli ti chiama lui
       if (this.stage === 'vaAllaPorta') this._walk(dt);
@@ -440,15 +459,19 @@ export class Racconto {
     const door = ctx.porta?.group ?? ctx.root.getObjectByName('Door_Main');
     I.register('storia_porta', {
       range: 2.6,
-      label: () => (this.story && this.progress.goal === 'porta' && this.stage === 'porta' ? this.cfg.portaLabel : null),
-      action: () => { if (this.stage === 'porta') this._openDoor(); },
+      label: () => (this.unico ? this._etichettaPorta('cinema', this.cfg.portaLabel)
+        : this.story && this.progress.goal === 'porta' && this.stage === 'porta' ? this.cfg.portaLabel : null),
+      action: () => {
+        if (this.unico) { if (this._portaLibera('cinema')) this._openDoor(); return; }
+        if (this.stage === 'porta') this._openDoor();
+      },
     });
     if (door) I.addTarget(door, 'storia_porta');
     // poltrone del cinema
     I.register('storia_posto', {
       range: 2.2,
       label: (t) => {
-        if (!this.inCinema || this.progress.goal !== 'biglietto' || this.ctx.player.seated) return null;
+        if (!this.inCinema || this.ctx.player.seated || (this.unico ? this.stage !== 'cinema' : this.progress.goal !== 'biglietto')) return null;
         const { fila, posto } = t.object.userData, B = this.cfg.biglietto;
         return fila === B.fila && posto === B.posto ? `${this.cfg.postoGiusto}: fila ${fila}, posto ${posto}`
           : this.cfg.postoSbagliato.replace('{fila}', fila).replace('{posto}', posto);
@@ -463,24 +486,45 @@ export class Racconto {
     // porta d'uscita del cinema (passaggio con le tende rosse): ci si passa attraverso, oppure E
     I.register('storia_uscita', {
       range: 2.4,
-      label: () => (this.inCinema && this.progress.goal === 'uscita' ? this.cfg.uscitaLabel : null),
-      action: () => { if (this.progress.goal === 'uscita') this._exitCinema(); },
+      label: () => (this.inCinema && (this.unico ? this.stage === 'cinema' : this.progress.goal === 'uscita') ? this.cfg.uscitaLabel : null),
+      action: () => { if (this.unico ? this.stage === 'cinema' : this.progress.goal === 'uscita') this._exitCinema(); },
     });
     I.addTarget(this.room.door, 'storia_uscita');
     // capitolo 2: la porta accanto al maxischermo, il pacchetto sul tavolo della stanzetta, la porta per uscire
     I.register('storia_portatv', {
       range: 2.4,
-      label: () => (this.story && this.progress.goal === 'stanzetta' && this.stage === 'porta2' ? this.cfg.portaLabel : null),
-      action: () => { if (this.stage === 'porta2') { this.portaTv.open(); this.stage = 'aperta2'; } },
+      label: () => (this.unico ? this._etichettaPorta('fumo', this.cfg.portaLabel)
+        : this.story && this.progress.goal === 'stanzetta' && this.stage === 'porta2' ? this.cfg.portaLabel : null),
+      action: () => {
+        if (this.unico ? this._portaLibera('fumo') : this.stage === 'porta2') { this.portaTv.open(); this.stage = 'aperta2'; }
+      },
     });
     if (this.portaTv) I.addTarget(this.portaTv.group, 'storia_portatv');
     if (this.stanza.pack) I.addTarget(this.stanza.pack, 'smoke');
     I.register('storia_esci2', {
       range: 2.4,
-      label: () => (this.inStanza && this.progress.goal === 'uscita2' ? this.cfg.esciStanzetta : null),
-      action: () => { if (this.progress.goal === 'uscita2') this._exitStanzetta(); },
+      label: () => (this.inStanza && this._puoiUscireStanza() ? this.cfg.esciStanzetta : null),
+      action: () => { if (this._puoiUscireStanza()) this._exitStanzetta(); },
     });
     if (this.stanza.door) I.addTarget(this.stanza.door.group, 'storia_esci2');
+  }
+
+  // gioco unico: la porta di un posto si apre se si è nel circolo, liberi, e il suo brano è uscito
+  _etichettaPorta(contenuto, label) {
+    if (this.stage !== 'idle' || this.inCinema || this.inStanza || this.inStrada) return null;
+    return aperto(contenuto) ? label : this.cfg.chiusa.label;
+  }
+
+  _portaLibera(contenuto) {
+    if (this.stage !== 'idle' || this.inCinema || this.inStanza || this.inStrada) return false;
+    if (aperto(contenuto)) return true;
+    this.ctx.ui.toast(this.cfg.chiusa.toast, 4);
+    return false;
+  }
+
+  _puoiUscireStanza() {
+    if (!this.inStanza) return false;
+    return this.unico ? ['stanza', 'prepFumo'].includes(this.stage) : this.progress.goal === 'uscita2';
   }
 
   // ------------------------------------------------------------------ capitolo 2: la stanzetta e il fumo
@@ -632,9 +676,11 @@ export class Racconto {
     const ctx = this.ctx;
     this.stage = 'going';
     this.ov.fade(true, () => {
+      if (ctx.smoking.holding) ctx.smoking.putOut(ctx);
       this._leaveStanza(true);
       this.progress.complete('uscita2');
       this.ov.fade(false);
+      if (this.unico) { this.stage = 'idle'; this.prep = null; return; }
       this.stage = 'esodoAttesa';                                // capitolo 3: tra poco se ne vanno tutti
       this.wait = this.cfg.esodo.attesa;
       setTimeout(() => this._say('Rafka', this.cfg.rafka.dopo, 4), 600);
@@ -668,7 +714,7 @@ export class Racconto {
     const zw = P.box.max.z + 0.05;                               // oltre il muro: solo il passaggio largo quanto la porta
     boxes.push(box('PASS_Sx', B.minX - 1, ps.minX, zw, ps.maxZ + 1), box('PASS_Dx', ps.maxX, B.maxX + 1, zw, ps.maxZ + 1));
     this._playerWorld(boxes, { ...B, maxZ: ps.maxZ });
-    this._say('Cronico', this.cfg.cronico.dentro, 4);
+    if (!this.unico) this._say('Cronico', this.cfg.cronico.dentro, 4);
   }
 
   _enterCinema() {
@@ -788,6 +834,7 @@ export class Racconto {
     if (ctx.player.seated) ctx.player.stand();
     this._setFree(false);
     this.stage = 'cinema';
+    this.filmVisto = true;                                       // ora si esce anche solo passando dalle tende
     this.progress.complete('film');
   }
 
@@ -813,6 +860,7 @@ export class Racconto {
       this._leaveCinema(true);
       this.progress.complete('uscita');
       this.ov.fade(false);
+      if (this.unico) { this.stage = 'idle'; this.filmVisto = false; return; }
       this.stage = 'idle';                                       // capitolo 2: Rafka va ad aspettarti da qualche parte
       this.wait = 6;
       ctx.ui.toast(this.cfg.ritorno, 5);
@@ -845,10 +893,17 @@ export class Racconto {
   // la scatola nera, in mezzo al biliardo (nera opaca, con una riga di luce magenta)
   _makeScatola() {
     const ctx = this.ctx;
-    const surf = ctx.root.getObjectByName('POOL_Surface') ?? ctx.root.getObjectByName('Pool_Table');
-    if (!surf) return null;
-    const b = new THREE.Box3().setFromObject(surf), c = b.getCenter(new THREE.Vector3());
-    const y = surf.name === 'POOL_Surface' ? c.y : b.max.y;
+    let c, y;
+    const banco = this.unico && this.cfg.blackbox.bancone;
+    if (banco) {                                                 // gioco unico: in fondo al bancone, il biliardo resta libero
+      [c, y] = [new THREE.Vector3(banco.x, 0, banco.z), banco.y];
+    } else {
+      const surf = ctx.root.getObjectByName('POOL_Surface') ?? ctx.root.getObjectByName('Pool_Table');
+      if (!surf) return null;
+      const b = new THREE.Box3().setFromObject(surf);
+      c = b.getCenter(new THREE.Vector3());
+      y = surf.name === 'POOL_Surface' ? c.y : b.max.y;
+    }
     const g = new THREE.Group();
     g.name = 'Storia_BlackBox';
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.26), new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 0.9, metalness: 0 }));
@@ -861,9 +916,15 @@ export class Racconto {
     ctx.scene.add(g);
     ctx.interactions.register('storia_bbox', {
       range: 2.6,
-      label: () => (this.story && this.progress.goal === 'scatola' && this.stage === 'scatola' ? this.cfg.apriScatola
+      label: () => (this.unico ? (this.stage !== 'idle' || !this.bbox?.visible ? null : aperto('blackbox') ? this.cfg.apriScatola : this.cfg.scatolaChiusa.label)
+        : this.story && this.progress.goal === 'scatola' && this.stage === 'scatola' ? this.cfg.apriScatola
         : this.story && this.progress.goal === 'presto' && this.bbox?.visible ? this.cfg.scatolaChiusa.label : null),
       action: () => {
+        if (this.unico) {
+          if (this.stage !== 'idle') return;
+          if (aperto('blackbox')) this._startIdee(); else this.ctx.ui.toast(this.cfg.scatolaChiusa.toast, 5);
+          return;
+        }
         if (this.stage === 'scatola') this._startIdee();
         else if (this.progress.goal === 'presto') this.ctx.ui.toast(this.cfg.scatolaChiusa.toast, 5);
       },
@@ -925,6 +986,7 @@ export class Racconto {
   _afterIdee() {
     this.ov.clear();
     this._setFree(false);
+    if (this.unico) { this.stage = 'idle'; return; }              // la scatola resta sul bancone: si può rigiocare
     if (this.bbox) this.bbox.visible = false;
     this.progress.complete('idee');
     this._say('Lyuce', this.cfg.lyuce.dopo, 5);
@@ -952,8 +1014,11 @@ export class Racconto {
     if (!this.portaEst) return;
     ctx.interactions.register('storia_portaest', {
       range: 2.4,
-      label: () => (this.story && this.progress.goal === 'strada' && this.stage === 'porta3' ? this.cfg.esciLabel : null),
-      action: () => { if (this.stage === 'porta3') this._titoloComeTiVa(); },
+      label: () => (this.unico ? this._etichettaPorta('cometiva', this.cfg.esciLabel)
+        : this.story && this.progress.goal === 'strada' && this.stage === 'porta3' ? this.cfg.esciLabel : null),
+      action: () => {
+        if (this.unico ? this._portaLibera('cometiva') : this.stage === 'porta3') this._titoloComeTiVa();
+      },
     });
     ctx.interactions.addTarget(this.portaEst.group, 'storia_portaest');
   }
@@ -1083,7 +1148,8 @@ export class Racconto {
     this._mondoStrada();
     this.progress.done.add('kappa');
     this.progress.complete('strada');
-    this.progress.setCount('guida', 0);
+    if (!this.unico) this.progress.setCount('guida', 0);
+    this.arrivato = false;
     this.stage = 'strada';
     const k = this._npc('Kappa');
     if (k) {
@@ -1102,7 +1168,7 @@ export class Racconto {
         this._say('Kappa', this.cfg.kappa.fuori, 6);
       }, 2200);
     }
-    setTimeout(() => { if (this.inStrada && this.progress.goal === 'macchina') ctx.ui.toast(S.cfg.arrivoHint, 7); }, 1200);
+    setTimeout(() => { if (this.inStrada && (this.unico || this.progress.goal === 'macchina')) ctx.ui.toast(S.cfg.arrivoHint, 7); }, 1200);
   }
 
   // oltre la porta nuova: la strada (con una dissolvenza, come per il cinema). Kappa arriva subito dopo.
@@ -1154,11 +1220,15 @@ export class Racconto {
     // casa: la stessa porta da cui sei uscito, alla fine del percorso
     I.register('storia_casa', {
       range: 3,
-      label: () => (this.inStrada && this.stage === 'strada' && this.progress.goal === 'casa' && S.seg === S.cfg.casa ? S.cfg.casaLabel : null),
-      action: () => { if (this.inStrada && this.stage === 'strada' && this.progress.goal === 'casa') this._apriCasa(); },
+      label: () => (this.inStrada && this.stage === 'strada' && this._aCasa() && S.seg === S.cfg.casa ? S.cfg.casaLabel : null),
+      action: () => { if (this.inStrada && this.stage === 'strada' && this._aCasa()) this._apriCasa(); },
     });
     if (S.porta) I.addTarget(S.porta.group, 'storia_casa');
   }
+
+  // il viaggio verso casa: nella storia sono i passi 'guida' e 'casa', nel gioco unico si è in viaggio finché non si arriva
+  _inViaggio() { return this.unico ? !this.arrivato : this.progress.goal === 'guida'; }
+  _aCasa() { return this.unico ? !!this.arrivato : this.progress.goal === 'casa'; }
 
   _sali() {
     const ctx = this.ctx;
@@ -1227,7 +1297,7 @@ export class Racconto {
   _updateStrada(dt) {
     const A = this.cfg.auto, S = this.strada, ctx = this.ctx;
     this.auto.update(dt);
-    const percorso = ['macchina', 'guida', 'casa'].includes(this.progress.goal);
+    const percorso = this.unico || ['macchina', 'guida', 'casa'].includes(this.progress.goal);
     if (S.segnaOn !== percorso) S.segnaCasa(percorso);
     if (this.ostacoli) {
       if (this.ostacoli.attivi !== percorso) this.ostacoli.mostra(percorso);
@@ -1241,10 +1311,10 @@ export class Racconto {
       this.casaEl.textContent = !percorso ? '' : Math.abs(m) < 6 ? 'Casa: sei arrivato' : m > 0 ? `Casa: ${m} m` : `Casa: ${-m} m indietro`;
     }
     // il percorso: quanto manca a casa (in percentuale); arrivati davanti a casa, si scende
-    if (this.progress.goal === 'guida') {
+    if (this._inViaggio() && (!this.unico || this.auto.driving)) {
       const fine = S.cfg.casa * 40 + S.cfg.porta[0] + 20, fatto = S.seg * 40 + this.auto.s;
       const n = Math.max(0, Math.min(100, Math.round((100 * fatto) / fine)));
-      if (n !== this.progress.counts.guida) this.progress.setCount('guida', n);
+      if (!this.unico && n !== this.progress.counts.guida) this.progress.setCount('guida', n);
       S.tinta(n / 100);
       for (const [soglia, testo] of Object.entries(A.tappe ?? {})) {                 // a un quarto, a metà, a tre quarti
         if (n >= +soglia && !(this.tappeFatte ??= new Set()).has(soglia)) { this.tappeFatte.add(soglia); this._say('Tu', testo, 5); }
@@ -1255,12 +1325,13 @@ export class Racconto {
         this.auto.ferma = true;
         this.auto.fermaDist = fine - fatto;
         this.progress.complete('guida');
+        this.arrivato = true;
         this._say('Tu', A.arrivato, 5);
         ctx.ui.toast(A.fermati, 5);
       }
     }
     if (this.auto.ferma) this.auto.fermaDist = S.cfg.casa * 40 + S.cfg.porta[0] + 20 - (S.seg * 40 + this.auto.s);
-    if (this.progress.goal === 'casa' && this.auto.driving && S.seg > S.cfg.casa && !this.oltreDetto) {
+    if (this._aCasa() && this.auto.driving && S.seg > S.cfg.casa && !this.oltreDetto) {
       this.oltreDetto = true;
       ctx.ui.toast(A.oltre, 4);
     }
@@ -1309,7 +1380,7 @@ export class Racconto {
     if (this.auto.driving) { this.auto.driving = false; ctx.player.seat = null; }
     this._cruscotto(false);
     this.ostacoli?.reset(); this.ostacoli?.mostra(false);
-    this.oltreDetto = false; this.tappeFatte = null;
+    this.oltreDetto = false; this.tappeFatte = null; this.arrivato = false;
     ctx.interactions.suspended = false;
     this.auto.driving = false;                                   // la macchina torna al suo parcheggio
     this.auto.parcheggia();

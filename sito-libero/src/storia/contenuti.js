@@ -5,6 +5,12 @@
 import { ASSET_VERSION } from '../version.js';
 
 export const STORIA = {
+  // Gioco unico (src/storia/racconto.js): nessun passo obbligato, il circolo è aperto e le porte portano nei posti.
+  // false = la vecchia storia a capitoli (passi qui sotto)
+  unico: true,
+  storageKeyUnico: 'circolo.progress.unico.v1',
+  giro: 'Il circolo è aperto: ogni porta porta da qualche parte',
+  chiusa: { label: 'Porta chiusa', toast: 'Chiusa. Si apre quando esce il brano.' },
   storageKey: 'circolo.progress.storia.v1',
   passi: [
     { goal: 'cronico', text: 'Parla con Cronico: ti aspetta qui all\'ingresso', locked: 'Prima parla con Cronico' },
@@ -35,7 +41,7 @@ export const STORIA = {
   fermaDopo: { passo: 'uscita', contenuto: 'blackbox', ultimo: { goal: 'presto', text: 'Black Box arriva presto. Intanto gira per il circolo' } },
   codice: { lotto: 'jukebox-cinema', testo: 'Hai ricevuto un codice? Scrivilo qui e sblocchi il Jukebox del brano.' },
   requires: { minigame: 'idee', smoke: 'cronico' },
-  ui: { label: 'La storia', sub: 'Un capitolo per brano' },
+  ui: { label: 'Il circolo', sub: 'Il gioco: il circolo aperto, ogni porta un posto' },
 
   cronico: {
     porta: [-3.05, 3.35],                   // dove aspetta, accanto alla porta (coordinate del circolo)
@@ -253,6 +259,7 @@ export const STORIA = {
     rientro: 'Bentornato. Lo sapevi anche tu: casa è qui. Da qualunque porta entri, finisci sempre qui.',
   },
   blackbox: {
+    bancone: { x: -4.68, y: 1.05, z: 1.15 },   // gioco unico: in fondo al bancone, verso la porta (il biliardo resta libero)
     titolo: 'Black Box',
     quante: 3,                              // domande per partita (a caso tra quelle sotto)
     lunghezza: 160,                         // caratteri massimi di un'idea

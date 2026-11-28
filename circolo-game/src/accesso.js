@@ -3,8 +3,12 @@
 // con ?prova=1 nel link (?prova=0 la spegne) o toccando cinque volte il logo nella schermata iniziale (o tenendolo premuto 2 secondi), e si ricorda.
 // È un blocco "di cortesia": su un sito statico non esiste protezione vera, chi guarda il codice può aggirarlo.
 
+import { EDIZIONE } from './edizione.js';
+
 export const SBLOCCHI = {
   cinema:   { da: null },                      // il primo singolo: aperto
+  fumo:     { da: '2099-01-01T00:00:00+01:00' },   // la stanzetta (porta accanto al maxischermo): con il gioco intero
+  cometiva: { da: '2099-01-01T00:00:00+01:00' },   // la strada (porta nuova): con il gioco intero
   blackbox: { da: '2099-01-01T00:00:00+01:00' },   // il secondo singolo: la data vera sostituisce questa
   serata:   { da: '2099-01-01T00:00:00+01:00' },   // la serata a cinque brani (menu "La serata")
 };
@@ -23,9 +27,12 @@ export function impostaProva(v) {
   try { prova ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY); } catch { /* ok */ }
 }
 
+// L'edizione "libero" (sito-libero/) ha tutto aperto, anche i brani non ancora usciti
+const tuttoAperto = EDIZIONE === 'libero';
+
 // vero se il contenuto si può giocare adesso
 export function aperto(id, adesso = Date.now()) {
-  if (prova) return true;
+  if (prova || tuttoAperto) return true;
   const s = SBLOCCHI[id];
   if (!s) return true;
   return s.da === null || adesso >= Date.parse(s.da);
