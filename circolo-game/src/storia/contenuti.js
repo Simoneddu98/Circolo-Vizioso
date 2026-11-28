@@ -1,4 +1,4 @@
-// "La storia": terza modalità, sperimentale, separata dalla serata (codice in src/storia/, salvataggio a parte).
+// "La storia": modalità a capitoli, separata dalla serata (codice in src/storia/, salvataggio a parte).
 // Primo capitolo: come nella serata si parla con Nicola e ci si presenta a tutti; poi Cronico ti aspetta alla porta
 // d'ingresso, la apri e ti ritrovi in un cinema. Hai un biglietto: trovi il tuo posto, ti siedi, le luci si spengono e
 // parte il film (il quiz del cinema sul grande schermo). Finito il film esci dalla porta verde e torni al circolo.
@@ -35,7 +35,7 @@ export const STORIA = {
   fermaDopo: { passo: 'uscita', contenuto: 'blackbox', ultimo: { goal: 'presto', text: 'Black Box arriva presto. Intanto gira per il circolo' } },
   codice: { lotto: 'jukebox-cinema', testo: 'Hai ricevuto un codice? Scrivilo qui e sblocchi il Jukebox del brano.' },
   requires: { minigame: 'idee', smoke: 'cronico' },
-  ui: { label: 'La storia', sub: 'Sperimentale: la storia' },
+  ui: { label: 'La storia', sub: 'Un capitolo per brano' },
 
   cronico: {
     porta: [-3.05, 3.35],                   // dove aspetta, accanto alla porta (coordinate del circolo)

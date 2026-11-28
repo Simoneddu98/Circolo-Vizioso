@@ -187,7 +187,9 @@ async function load() {
   ctx.makeCollisionWorld = () => new CollisionWorld(CONFIG);               // mondi di collisione in più (solo per il giocatore)
   serata = optional('serata', () => new Serata(ctx, tv));    // la serata a brani (modalità storia)
   ctx.serata = serata;
-  racconto = serata && optional('storia', () => new Racconto(ctx, serata));   // "La storia": prende il posto della serata se scelta
+  // "La storia": prende il posto della serata se scelta. Si prepara solo se l'edizione ha il pulsante per entrarci
+  const conRacconto = ui.el.enterButtons.some((b) => b.dataset.modo === 'racconto');
+  racconto = serata && conRacconto && optional('storia', () => new Racconto(ctx, serata));
   ctx.bacheca = optional('bacheca', () => creaBacheca(ctx));   // la bacheca delle idee della scatola nera (muro sud)
   smoke = new SmokeSystem(root, CONFIG);
   player.spawn(spawn.pos, spawn.yaw, spawn.eye);
@@ -369,20 +371,22 @@ function restart() {
   if (serata?.story) serata.begin('storia');
 }
 
-// Contenuti ancora chiusi: "La serata" resta visibile ma spenta, con la scritta Prossimamente (la prova la riapre)
+// Contenuti ancora chiusi (data-accesso, per esempio "La serata"): il pulsante resta visibile ma spento, con la scritta
+// Prossimamente (la prova lo riapre)
 function applicaAccesso() {
   mostraEtichettaProva();
-  const b = ui.el.enter, ok = aperto('serata');
-  b.disabled = state !== 'start' || !ok;
-  b.classList.toggle('chiuso', !ok);
-  const small = b.querySelector('small');
-  if (small) small.textContent = ok ? CONFIG.serata.ui.storiaSub : 'Prossimamente';
+  for (const b of ui.el.enterButtons) {
+    if (!b.dataset.accesso) continue;
+    const ok = aperto(b.dataset.accesso);
+    b.disabled = state !== 'start' || !ok;
+    b.classList.toggle('chiuso', !ok);
+    const small = b.querySelector('small');
+    if (small) small.textContent = ok ? small.dataset.testo : 'Prossimamente';
+  }
   plusUI?.aggiorna?.();
 }
 legaProvaAlLogo(document.getElementById('title'), () => { applicaAccesso(); provaMenu(); });
-ui.el.enter.addEventListener('click', () => enter('storia'));
-ui.el.enterFree?.addEventListener('click', () => enter('libero'));
-ui.el.enterStory?.addEventListener('click', () => enter('racconto'));
+for (const b of ui.el.enterButtons) b.addEventListener('click', () => enter(b.dataset.modo));
 ui.bindPause({
   onResume: resume, onRestart: restart,
   onSensitivity: (v) => { player.sensitivity = v; },

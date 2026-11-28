@@ -3,6 +3,7 @@ import { inProva } from './accesso.js';
 import { ASSET_VERSION } from './version.js';
 import { SERATA } from './serata/contenuti.js';
 import { STORIA } from './storia/contenuti.js';
+import { EDIZIONE } from './edizione.js';
 
 // ?v=: dopo ogni pubblicazione il browser scarica gli asset nuovi invece di usare quelli in cache
 const v = (path) => `${path}?v=${ASSET_VERSION}`;
@@ -1004,7 +1005,20 @@ export const CONFIG = {
   },
 
   serata: SERATA,
-  storia: STORIA,                           // "La storia", modalità sperimentale (src/storia/)
+  storia: STORIA,                           // "La storia" a capitoli (src/storia/)
+
+  // Edizioni pubblicate dallo stesso codice (src/edizione.js): i pulsanti della schermata iniziale e dove portano.
+  // modo: 'racconto' = la storia (riprende dal salvataggio), 'libero' = tutto sbloccato, 'storia' = la serata a brani.
+  // accesso: contenuto di src/accesso.js che deve essere aperto, altrimenti il pulsante resta spento con "Prossimamente".
+  edizione: EDIZIONE,
+  edizioni: {
+    instagram: { entra: [{ modo: 'racconto', label: 'Entra' }] },                  // sito/: il link di Instagram
+    libero: { entra: [{ modo: 'libero', label: 'Entra', sub: SERATA.ui.liberoSub }] },   // sito-libero/
+    sviluppo: { domanda: SERATA.ui.scegli, entra: [                                // solo in locale
+      { modo: 'storia', label: SERATA.ui.storia, sub: SERATA.ui.storiaSub, accesso: 'serata' },
+      { modo: 'libero', label: SERATA.ui.libero, sub: SERATA.ui.liberoSub },
+      { modo: 'racconto', label: STORIA.ui.label, sub: STORIA.ui.sub }] },
+  },
 
   // giochi plus sbloccati con un codice personale (src/plus.js; database e funzione riscatta(): supabase/schema.sql).
   // La chiave "anon" è pubblica per progetto: da sola non legge niente, le tabelle sono chiuse. MAI mettere qui la service_role.
@@ -1068,8 +1082,6 @@ export const CONFIG = {
     title: 'Circolo Vizioso',
     credits: 'Modelli 3D di terzi: "LED TV" di ragstorich (CC-BY 3.0), "Cigarette with Smoke" (Blend Swap #80373, CC-BY 3.0), "Drink Bar assets v.5" di b2przemo (CC-BY 3.0). Bersaglio, freccette, carte e parti mobili dei minigiochi realizzati per il progetto. Personaggi creati con Meshy AI; mani da Human Base Meshes di Blender Studio (CC0). Texture legno da Poly Haven (CC0). Hamburger e bibita da "Low Poly Beach Assets" di JosephBennett (Blend Swap #73900, CC0); telefono: modello iPhone 5s / SE.',
     subtitle: 'Una sera al circolo: si beve, si gioca, si ride. E poi si ricomincia.',
-    enterLabel: 'Entra nel circolo',
-    touchMessage: 'Questo gioco si usa con tastiera e mouse. Apri questo link da un computer per entrare nel circolo.',
     drinkHint: 'Bevi',
     smokeHint: 'Fai un tiro',
     seatedHint: 'Ti sei seduto. Goditi la partita.',
