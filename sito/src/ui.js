@@ -6,8 +6,8 @@ export class UI {
   constructor(config) {
     this.cfg = config;
     this.el = {
-      start: $('start'), progress: $('load-fill'), loadLabel: $('load-label'), enter: $('enter'),
-      enterFree: $('enter-free'), enterStory: $('enter-story'), touch: $('touch-msg'), controls: $('controls'), hud: $('hud'), prompt: $('prompt'), promptText: $('prompt-text'),
+      start: $('start'), progress: $('load-fill'), loadLabel: $('load-label'), modes: $('modes'),
+      controls: $('controls'), hud: $('hud'), prompt: $('prompt'), promptText: $('prompt-text'),
       goals: $('goals'), inventory: $('inventory'), invList: $('inv-list'), subtitle: $('subtitle'),
       subName: $('sub-name'), subText: $('sub-text'), toast: $('toast'), held: $('held-hint'),
       pause: $('pause'), resume: $('resume'), restart: $('restart'), sens: $('sens'), sensVal: $('sens-val'),
@@ -16,17 +16,20 @@ export class UI {
     document.title = config.ui.title;               // il titolo a schermo è il logo in index.html
     $('subtitle-intro').textContent = config.ui.subtitle;
     $('credits').textContent = config.ui.credits;
-    // due modi di entrare: la serata (storia a brani) o il circolo libero, tutto sbloccato
-    const S = config.serata?.ui;
-    if (S && this.el.enterFree) {
-      $('mode-q').textContent = S.scegli;
-      this.el.enter.innerHTML = `${S.storia}<small>${S.storiaSub}</small>`;
-      this.el.enterFree.innerHTML = `${S.libero}<small>${S.liberoSub}</small>`;
-      const T = config.storia?.ui;
-      if (T && this.el.enterStory) this.el.enterStory.innerHTML = `${T.label}<small>${T.sub}</small>`;
-      else this.el.enterStory?.remove();
-    } else this.el.enter.textContent = config.ui.enterLabel;
-    this.el.touch.textContent = config.ui.touchMessage;
+    // pulsanti per entrare: quelli dell'edizione (src/edizione.js). Il primo è il principale; data-modo dice dove porta
+    const E = config.edizioni[config.edizione] ?? config.edizioni.sviluppo;
+    if (E.domanda) $('mode-q').textContent = E.domanda; else $('mode-q').remove();
+    this.el.enterButtons = E.entra.map((m, i) => {
+      const b = document.createElement('button');
+      b.className = i === 0 ? 'primary' : 'secondary';
+      b.disabled = true;
+      b.dataset.modo = m.modo;
+      if (m.accesso) b.dataset.accesso = m.accesso;
+      b.textContent = m.label;
+      if (m.sub) { const s = document.createElement('small'); s.textContent = m.sub; s.dataset.testo = m.sub; b.append(s); }
+      this.el.modes.append(b);
+      return b;
+    });
     this.el.lockHint.textContent = config.ui.pointerLockHint;
     this.items = [];
     this.done = new Set();
@@ -76,9 +79,7 @@ export class UI {
 
   ready() {
     this.setProgress(1);
-    this.el.enter.disabled = false;
-    if (this.el.enterFree) this.el.enterFree.disabled = false;
-    if (this.el.enterStory) this.el.enterStory.disabled = false;
+    for (const b of this.el.enterButtons) b.disabled = false;
   }
 
   loadError(msg) {

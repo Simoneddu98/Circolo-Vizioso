@@ -1,4 +1,4 @@
-// "La storia" (modalità sperimentale): primo capitolo, il cinema. Ha la stessa interfaccia della regia della serata
+// "La storia" (modalità a capitoli): primo capitolo, il cinema. Ha la stessa interfaccia della regia della serata
 // (begin, update, key, freeze, cursorFree, decorate, startNode, action, ...): quando si sceglie questa modalità main.js la
 // mette al posto della serata, che resta com'è. Usa l'interfaccia della serata (overlay) e il quiz del cinema.
 import { aperto } from '../accesso.js';

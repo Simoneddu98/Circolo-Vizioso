@@ -117,7 +117,7 @@
       .ctl .key { height: 26px; min-width: 26px; font-size: 12px; padding: 0 6px; }
       .load { margin-bottom: 8px; }
       .modes { position: sticky; bottom: 8px; gap: 8px; }
-      #enter, #enter-free, #enter-story { padding: 8px 18px; font-size: 16px; }
+      #start .modes button { padding: 8px 18px; font-size: 16px; }
       .modes button small { font-size: 11px; }
       #mode-q { display: none; }
     }
@@ -183,7 +183,6 @@
     #start .secondary:hover:not(:disabled) { background: rgba(255, 225, 0, .08); border-color: var(--neon-yellow); }
     #start .secondary:disabled { opacity: .45; cursor: progress; }
     #credits { margin: 26px 0 0; max-width: 620px; font-size: 13px; line-height: 1.5; color: var(--ink); opacity: 0.62; }
-    #touch-msg { margin: 0 0 24px; padding: 18px 20px; font-size: 19px; line-height: 1.45; background: var(--felt); border-left: 6px solid var(--tobacco); border-radius: 4px; }
 
     /* ---------------------------------------------------- HUD */
     #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
@@ -256,8 +255,7 @@
       <div class="load"><div class="track"><div id="load-fill"></div></div><span id="load-label">Caricamento del circolo… 0%</span></div>
       <p id="load-error" hidden></p>
       <p id="mode-q"></p>
-      <div class="modes"><button id="enter" class="primary" disabled></button><button id="enter-free" class="secondary" disabled></button><button id="enter-story" class="secondary" disabled></button></div>
-      <p id="touch-msg" hidden></p>
+      <div class="modes" id="modes"></div>
       <p id="credits"></p>
     </div>
   </section>
