@@ -296,6 +296,15 @@ let gameMode = 'storia';
 function broke() {
   if (state !== 'playing' && state !== 'paused') return;
   if (minigames?.active || barOrder?.active || ctx.hands.active) { setTimeout(broke, 1000); return; }
+  // Credito di Nicola (CONFIG.money.credito): niente fine della serata, qualcuno ti allunga dei soldi e si continua
+  const cr = CONFIG.money.credito;
+  if (cr?.importo) {
+    if (dialogue?.active) { setTimeout(broke, 1000); return; }        // la battuta arriva a dialogo chiuso
+    const [chi, testo] = cr.battute[Math.floor(Math.random() * cr.battute.length)];
+    wallet.earn(cr.importo);
+    ui.subtitle(chi, testo, 4, { now: true });
+    return;
+  }
   dialogue?.close();
   ctx.releaseLock();
   wallet.showBroke(() => {

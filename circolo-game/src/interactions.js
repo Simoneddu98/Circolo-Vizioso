@@ -18,6 +18,7 @@ import * as THREE from 'three';
 
 const _s = new THREE.Sphere();
 const _b = new THREE.Box3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
+const _at = new THREE.Vector2();
 
 // personaggi animati: three.js, per sapere se il raggio li tocca, rifà la posa di ogni vertice (15 ms a personaggio).
 // Basta un parallelepipedo attorno alla persona, dai piedi alla testa
@@ -78,14 +79,15 @@ export class InteractionSystem {
 
   setModal(modal) { this.modal = modal; this._setHover(null); }
 
-  _pick() {
+  // at: punto dello schermo in coordinate normalizzate (-1…1); senza, il centro (il mirino)
+  _pick(at = this.center) {
     const meshes = [];
     // solo i bersagli davvero visibili (anche i genitori: un gruppo nascosto, come la strada della storia lontano dal
     // circolo, non va provato triangolo per triangolo)
     const visible = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
     for (const t of this.targets) if (t.enabled && visible(t.object)) meshes.push(...t.meshes);
     if (!meshes.length) return null;
-    this.raycaster.setFromCamera(this.center, this.ctx.camera);
+    this.raycaster.setFromCamera(at, this.ctx.camera);
     // camera senza proporzioni valide (vista a misura zero): un raggio NaN "colpisce" ogni triangolo della scena
     if (!Number.isFinite(this.raycaster.ray.direction.x)) return null;
     // three.js guarda la distanza massima del raggio solo dopo aver provato i triangoli: si scartano prima i pezzi
@@ -127,12 +129,7 @@ export class InteractionSystem {
       label = this.modal.label;
     } else if (this.ctx.active()) {
       let t = this._pick();
-      if (t) label = t.handler.label?.(t, this.ctx) ?? null;
-      // progressione: un'interazione non ancora sbloccata mostra cosa fare prima, senza agire
-      if (t && label && this.ctx.progress && !this.ctx.progress.allowed(t.type)) {
-        label = this.ctx.progress.lockedLabel(t.type);
-        this.lockedTarget = t;
-      } else this.lockedTarget = null;
+      label = this._label(t);
       if (!label) t = null;
       this._setHover(t);
     } else {
@@ -141,11 +138,40 @@ export class InteractionSystem {
     this.ctx.ui.setPrompt(label, !!this.modal);
   }
 
+  // Testo dell'azione su un bersaglio, o null. Quello che la progressione non ha ancora sbloccato non si illumina e non
+  // dice niente ("Più tardi" ripetuto era solo un piccolo no): l'obiettivo a schermo dice già cosa fare.
+  // Con interaction.mostraBloccati il vecchio comportamento (scritta di cosa fare prima, senza agire).
+  _label(t) {
+    if (!t) return null;
+    const label = t.handler.label?.(t, this.ctx) ?? null;
+    this.lockedTarget = null;
+    if (label && this.ctx.progress && !this.ctx.progress.allowed(t.type)) {
+      if (!this.cfg.mostraBloccati) return null;
+      this.lockedTarget = t;
+      return this.ctx.progress.lockedLabel(t.type);
+    }
+    return label;
+  }
+
   interact() {
     if (this.modal) { this.modal.action(); return; }
     const t = this.hovered;
     if (t && t === this.lockedTarget) return;
     if (t && t.enabled) { t.handler.action?.(t, this.ctx); this._setHover(null); }
+  }
+
+  // Telefono: un tocco su un oggetto agisce su quell'oggetto, senza doverlo portare sotto il mirino.
+  // x, y in pixel dello schermo; true se c'era qualcosa da fare lì
+  interactAt(x, y) {
+    if (this.modal || this.suspended || !this.ctx.active()) return false;
+    const r = this.ctx.renderer.domElement.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    _at.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    const t = this._pick(_at);
+    if (!this._label(t) || this.lockedTarget) return false;
+    t.handler.action?.(t, this.ctx);
+    this._setHover(null);
+    return true;
   }
 
   primary() {

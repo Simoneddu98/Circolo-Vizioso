@@ -1,7 +1,8 @@
 // Controlli per telefono e tablet (schermo touch, nessun mouse). Si attivano da soli su dispositivi touch, oppure con
 // ?touch=1 nell'indirizzo per provarli dal computer.
 //   Esplorazione: levetta a sinistra (compare dove si appoggia il pollice) per camminare, trascinare a destra per
-//   guardarsi intorno, un tocco veloce = l'azione indicata a schermo (parla, ordina, siediti, bevi, fai un tiro).
+//   guardarsi intorno, un tocco veloce su un oggetto o una persona = la sua azione (parla, ordina, siediti), altrimenti
+//   l'azione indicata a schermo (bevi, fai un tiro).
 //   Si possono toccare anche la scritta dell'azione e il suggerimento "Bevi" / "Fai un tiro". Pulsante di pausa.
 //   Minigiochi: trascinare = muovere il mouse (mira, aste, bilia) oppure toccare un punto (scopa: le carte); i pulsanti
 //   sullo schermo (CONFIG.minigames.games.<id>.touch.buttons) mandano al gioco gli stessi eventi di mouse e tastiera.
@@ -93,7 +94,7 @@ export class TouchControls {
     const p = this.ctx.player;
     if (type === 'pointerdown') {
       if (!this.stick && e.clientX < innerWidth * this.cfg.stickArea) {
-        this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
+        this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), max: 0 };
         this.base.hidden = false;
         this.base.style.left = `${e.clientX}px`; this.base.style.top = `${e.clientY}px`;
         this.knob.style.transform = '';
@@ -108,13 +109,17 @@ export class TouchControls {
         const R = this.cfg.stickRadius;
         let dx = e.clientX - this.stick.x0, dy = e.clientY - this.stick.y0;
         const l = Math.hypot(dx, dy);
+        this.stick.max = Math.max(this.stick.max, l);
         if (l > R) { dx *= R / l; dy *= R / l; }
         this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
         p.analog = { x: dx / R, y: -dy / R };
       } else {
+        // anche nella metà della levetta un tocco veloce che non si è mosso è un tocco su un oggetto
+        const tap = type === 'pointerup' && this.stick.max < this.cfg.tapMove && performance.now() - this.stick.t0 < this.cfg.tapTime;
         this.stick = null;
         p.analog = null;
         this.base.hidden = true;
+        if (tap) this.ctx.interactions.interactAt(e.clientX, e.clientY);
       }
       return;
     }
@@ -127,14 +132,16 @@ export class TouchControls {
         const moved = Math.hypot(e.clientX - this.look.sx, e.clientY - this.look.sy);
         const quick = performance.now() - this.look.t0 < this.cfg.tapTime;
         this.look = null;
-        if (type === 'pointerup' && moved < this.cfg.tapMove && quick) this._tap();
+        if (type === 'pointerup' && moved < this.cfg.tapMove && quick) this._tap(e.clientX, e.clientY);
       }
     }
   }
 
-  // tocco veloce: l'azione indicata (scritta "E — ..."), altrimenti bere / fare un tiro con ciò che si ha in mano
-  _tap() {
+  // tocco veloce: prima l'oggetto toccato, poi l'azione indicata dal mirino (scritta "E — ..."), altrimenti bere / fare un
+  // tiro con ciò che si ha in mano
+  _tap(x, y) {
     const ui = this.ctx.ui.el;
+    if (this.ctx.interactions.interactAt(x, y)) return;
     if (!ui.prompt.hidden) this.ctx.interactions.interact();
     else if (!ui.held.hidden) this.ctx.interactions.primary();
   }
