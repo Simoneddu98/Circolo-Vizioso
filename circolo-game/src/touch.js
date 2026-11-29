@@ -218,7 +218,7 @@ export class TouchControls {
     const ctx = this.ctx, mg = ctx.minigames;
     const playing = state === 'playing';
     const inGame = playing && mg?.active;
-    const busy = ctx.dialogue?.active || ctx.bar?.active || !!document.getElementById('broke');
+    const busy = ctx.dialogue?.active || ctx.bar?.active || ctx.serata?.cursorFree || !!document.getElementById('broke');
     const explore = playing && !inGame && !busy;
     this.el.hidden = !explore;
     this.pauseBtn.hidden = !explore;

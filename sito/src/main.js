@@ -33,6 +33,7 @@ import { Racconto } from './storia/racconto.js';
 import { creaBacheca } from './storia/bacheca.js';
 import { setupPorta } from './porta.js';
 import { creaJukebox } from './jukebox.js';
+import { preparaGPU } from './gpu.js';
 import { Plus } from './plus.js';
 import { creaPlusUI } from './plusui.js';
 import { creaTastoAudio } from './audiosession.js';
@@ -102,6 +103,56 @@ function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => loader.load(url, resolve, onProgress, reject));
 }
 
+// Preparazione per la scheda grafica, prima che "Entra" si accenda. Senza, tutto il lavoro arrivava al primo fotogramma:
+// ~60 texture da mandare alla GPU (con le mipmap), una trentina di shader da compilare e l'ombra da calcolare, in un colpo
+// solo. La pagina restava bloccata per secondi (sul telefono di più) proprio quando compariva il pulsante.
+// Qui gli shader si compilano in parallelo (compileAsync: dove il browser lo permette non blocca la pagina) mentre le
+// texture partono a gruppetti, pochi millisecondi alla volta, ridando la mano al browser tra un gruppo e l'altro: la barra
+// avanza e la pagina risponde. Alla fine un fotogramma di prova dietro la schermata iniziale calcola l'ombra e compila gli
+// shader delle ombre, così il primo fotogramma vero è già leggero.
+const LOAD_SHARE = 0.85;                                  // la barra: fino all'85% lo scaricamento, poi la preparazione
+const yieldToBrowser = () => new Promise((r) => setTimeout(r, 0));
+async function prepareGPU() {
+  const label = 'Preparazione del circolo…';
+  const textures = new Set();
+  const collect = (root) => root?.traverse((o) => {
+    for (const m of o.isMesh || o.isSprite || o.isPoints ? [].concat(o.material) : []) {
+      for (const k in m) { const t = m[k]; if (t?.isTexture && t.image && !t.isRenderTargetTexture) textures.add(t); }
+    }
+  });
+  collect(scene);
+  collect(ctx.hands?.scene);
+  // i pezzi dei minigiochi nascosti finché non si gioca (freccette, palle, stecca): visibili solo per la chiamata, così la
+  // prima partita non scatta (three.js decide cosa compilare nel momento della chiamata)
+  const daGioco = [];
+  ctx.root?.traverse((o) => { if (o.userData.start_hidden && !o.userData.marker_plane) daGioco.push(o); });
+  const nascosti = daGioco.map((o) => [o, o.visible]);
+  for (const [o] of nascosti) o.visible = true;
+  const compiled = Promise.all([
+    renderer.compileAsync?.(scene, camera),
+    ctx.hands?.scene && renderer.compileAsync?.(ctx.hands.scene, ctx.hands.camera ?? camera),
+  ]).catch(() => {});
+  for (const [o, v] of nascosti) o.visible = v;
+  const list = [...textures];
+  for (let i = 0; i < list.length;) {
+    const t0 = performance.now();
+    while (i < list.length && performance.now() - t0 < 12) renderer.initTexture(list[i++]);
+    ui.setProgress(LOAD_SHARE + (1 - LOAD_SHARE) * 0.8 * (i / list.length), label);
+    await yieldToBrowser();
+  }
+  // shader: si aspetta, ma non per sempre (un driver che non risponde non deve lasciare il pulsante spento)
+  await Promise.race([compiled, new Promise((r) => setTimeout(r, 10000))]);
+  // la sala del cinema e la stanzetta (nascoste e lontane): una alla volta, con le sue luci accese come quando ci si è
+  // dentro. Tutta la scena, non solo la sala: con le luci della sala cambia il conto delle luci anche per il resto (per
+  // esempio i personaggi, che three.js disegna anche da lontano), e si ricompilava tutto entrando (fino a 0,6 s fermi)
+  for (const g of [racconto?.room?.group, racconto?.stanza?.group]) {
+    if (g) await preparaGPU(renderer, { scene, camera, mostra: [g], roots: [], attesaMax: 5000 });
+  }
+  ui.setProgress(LOAD_SHARE + (1 - LOAD_SHARE) * 0.95, label);
+  await yieldToBrowser();
+  if (fitView()) draw();                                  // fotogramma di prova: ombra e shader delle ombre
+}
+
 // Un pezzo che non parte (per esempio un asset vecchio in cache) non deve bloccare tutto il gioco: si prosegue senza.
 function optional(name, make) {
   try { return make(); } catch (err) { console.error(`[circolo] ${name} non disponibile`, err); return null; }
@@ -110,7 +161,7 @@ function optional(name, make) {
 async function load() {
   if (TOUCH) ui.showTouchLegend(CONFIG.touch.legend, CONFIG.touch.rotate, IOS && !navigator.standalone ? CONFIG.touch.iosHome : null);
   let pMain = 0, pCol = 0;
-  const progress = () => ui.setProgress(Math.min(0.99, pMain * 0.92 + pCol * 0.08));
+  const progress = () => ui.setProgress(Math.min(1, pMain * 0.92 + pCol * 0.08) * LOAD_SHARE);
   const track = (set) => (e) => { if (e.lengthComputable && e.total) { set(e.loaded / e.total); progress(); } };
 
   const [gltf, colGltf, handsGltf] = await Promise.all([
@@ -199,9 +250,7 @@ async function load() {
 
   window.circolo = { register: (type, handler) => interactions.register(type, handler), scene, CONFIG };
   if (DEBUG) setupDebug(root);
-  // shader pronti prima di entrare (in parallelo dove il browser lo permette): niente scatti la prima volta che si guarda
-  // un oggetto nuovo
-  renderer.compileAsync?.(scene, camera).catch(() => {});
+  await prepareGPU();
   state = 'start';
   ui.ready();
   applicaAccesso();
@@ -470,21 +519,32 @@ function fitView() {
   return true;
 }
 
-// Qualità adattiva: se i fotogrammi non stanno al passo si abbassa la risoluzione di rendering (a scalini), e la si
-// rialza quando c'è margine. Conta solo mentre si gioca e la pagina è visibile (caricamenti e menu non fanno testo)
-const quality = { scale: 1, acc: 0, frames: 0, good: 0, cfg: CONFIG.render.adattiva };
+// Qualità adattiva: se i fotogrammi non stanno al passo si abbassa la risoluzione di rendering, e la si rialza quando c'è
+// margine. Conta solo mentre si gioca e la pagina è visibile (caricamenti e menu non fanno testo).
+// Appena entrati si misura più spesso (`finestraIniziale`) e si scende di quanto serve in un colpo solo (il costo va con i
+// pixel, cioè con la scala al quadrato), non a gradini: su un telefono lento la scena diventava fluida solo dopo 8-10 secondi.
+// La scala trovata si ricorda su questo dispositivo: alla visita dopo si parte già da lì (e si può sempre risalire).
+const QKEY = 'circolo.qualita';
+const quality = { scale: 1, acc: 0, frames: 0, good: 0, played: 0, cfg: CONFIG.render.adattiva };
+try {
+  const saved = Number(localStorage.getItem(QKEY));
+  if (saved >= (quality.cfg?.minimo ?? 1) && saved < 1) quality.scale = saved;
+} catch { /* senza localStorage si parte da 1 */ }
 function adaptQuality(dt) {
   const q = quality, c = q.cfg;
   if (!c || state !== 'playing' || document.hidden || dt > 0.5) return;   // oltre mezzo secondo: scheda ripresa, non lentezza
-  q.acc += dt; q.frames++;
-  if (q.acc < c.finestra) return;
+  q.played += dt; q.acc += dt; q.frames++;
+  if (q.acc < (q.played < c.inizio ? c.finestraIniziale : c.finestra)) return;
   const fps = q.frames / q.acc;
   q.acc = 0; q.frames = 0;
+  const prima = q.scale;
   if (fps < c.fpsBasso && q.scale > c.minimo) {
-    q.scale = Math.max(c.minimo, +(q.scale * c.passoGiu).toFixed(3)); q.good = 0;
+    const serve = Math.sqrt(Math.max(fps, 1) / c.fpsAlto);           // quanto ridurre i pixel per arrivare a fpsAlto
+    q.scale = Math.max(c.minimo, +(q.scale * Math.min(c.passoGiu, serve)).toFixed(3)); q.good = 0;
   } else if (fps > c.fpsAlto && q.scale < 1) {
     if (++q.good >= c.finestreBuone) { q.scale = Math.min(1, +(q.scale * c.passoSu).toFixed(3)); q.good = 0; }
   } else q.good = 0;
+  if (q.scale !== prima) try { localStorage.setItem(QKEY, String(q.scale)); } catch { /* ok */ }
 }
 
 // ------------------------------------------------------------------ ciclo principale
@@ -531,7 +591,8 @@ function frame(now) {
   if (!fitView()) { requestAnimationFrame(frame); return; }   // vista a misura zero: si aspetta
   adaptQuality(raw);
   tick(dt);
-  draw();
+  // con la schermata iniziale (nera, copre tutto) la scena non si disegna: la scheda grafica resta libera e il menu risponde
+  if (state !== 'loading' && state !== 'start') draw();
   stats.frames++; stats.acc += dt;
   if (stats.acc >= 0.5) {
     stats.fps = stats.frames / stats.acc;

@@ -18,6 +18,7 @@
 // telecamera messa nel punto corrispondente (dietro la porta della strada, sulla facciata) e la si mostra nel vano della
 // porta, con le coordinate dello schermo. Passata la soglia si è in strada, senza dissolvenze.
 import * as THREE from 'three';
+import { preparaGPU } from '../gpu.js';
 
 const _tc = new THREE.Color();
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -406,17 +407,53 @@ export class Strada {
 
   // shader e texture pronti prima che servano (niente scatti la prima volta che si vede la strada)
   async prepara(extra = []) {
+    const ctx = this.ctx;
+    // la nebbia fa parte degli shader: c'è solo durante la chiamata di compilazione (poi torna quella del circolo, nello
+    // stesso istante: il circolo non la vede mai). La strada a 200 m è oltre la distanza di disegno: non si vede niente.
+    // Le texture (strada e macchina, ~40) partono a gruppetti: prima andavano tutte insieme e la pagina si bloccava
+    let fog, clip, prima;
+    const r = ctx.renderer;
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });   // come quella del portale
+    this.nebbia ??= new THREE.Fog(this.cfg.cielo, this.cfg.nebbia[0], this.cfg.nebbia[1]);
+    await preparaGPU(ctx.renderer, {
+      scene: ctx.scene, camera: ctx.camera, solo: this.group, mostra: [this.group], roots: [this.group, ...extra],
+      prima: () => { fog = ctx.scene.fog; ctx.scene.fog = this.nebbia; },
+      dopo: () => { ctx.scene.fog = fog; },
+      // vista dal portale: con un piano di taglio (conta quanti piani ci sono, non dove stanno) e dentro una texture di
+      // destinazione come quella del portale (lì niente tone mapping e altro spazio colore: per three.js altri shader)
+      varianti: [{
+        // (e senza la porta di casa, che il portale non disegna: la sua luce non conta)
+        prima: () => { clip = r.clippingPlanes; r.clippingPlanes = [new THREE.Plane()]; prima = r.getRenderTarget(); r.setRenderTarget(rt); if (this.porta) this.porta.group.visible = false; },
+        dopo: () => { r.clippingPlanes = clip; r.setRenderTarget(prima); if (this.porta) this.porta.group.visible = true; },
+      }],
+    });
+    rt.dispose();
+  }
+
+  // La vista di ritorno (dalla porta di casa si vede il circolo: renderInverso) disegna il circolo con un piano di taglio,
+  // dentro una texture e senza nebbia: per three.js altri shader, che si compilerebbero tutti all'arrivo a casa. Si
+  // preparano in sottofondo mentre si è in strada, un pezzo del circolo alla volta. altre: oggetti che quella vista non
+  // disegna (la porta del circolo)
+  async preparaRitorno(altre = []) {
+    if (this.ritornoPronto) return;
+    this.ritornoPronto = true;
     const ctx = this.ctx, r = ctx.renderer;
-    // solo la nebbia (fa parte degli shader): il cielo resta quello del circolo, e la strada a 200 m è oltre la
-    // distanza di disegno, quindi nel frattempo non si vede niente di diverso
-    const was = this.group.visible, fog = ctx.scene.fog;
-    this.group.visible = true;
-    ctx.scene.fog = this.nebbia ??= new THREE.Fog(this.cfg.cielo, this.cfg.nebbia[0], this.cfg.nebbia[1]);
-    try { await r.compileAsync(ctx.scene, ctx.camera); } catch { /* vecchi browser: si compila al primo disegno */ }
-    this.group.traverse((m) => { if (m.isMesh && m.material?.map) r.initTexture(m.material.map); });
-    for (const t of extra) r.initTexture(t);
-    ctx.scene.fog = fog;
-    this.group.visible = was;
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    let stato;
+    const prima = () => {
+      stato = { clip: r.clippingPlanes, target: r.getRenderTarget(), fog: ctx.scene.fog, vis: this.group.visible, altre: altre.filter(Boolean).map((o) => [o, o.visible]) };
+      r.clippingPlanes = [new THREE.Plane()]; r.setRenderTarget(rt); ctx.scene.fog = this.saved ? this.saved.fog : null;
+      this.group.visible = false; for (const [o] of stato.altre) o.visible = false;
+    };
+    const dopo = () => {
+      r.clippingPlanes = stato.clip; r.setRenderTarget(stato.target); ctx.scene.fog = stato.fog;
+      this.group.visible = stato.vis; for (const [o, v] of stato.altre) o.visible = v;
+    };
+    for (const pezzo of [...ctx.scene.children]) {
+      if (pezzo === this.group || pezzo.isCamera || pezzo.isLight) continue;
+      await preparaGPU(r, { scene: ctx.scene, camera: ctx.camera, solo: pezzo, roots: [], prima, dopo, attesaMax: 3000 });
+    }
+    rt.dispose();
   }
 
   // ---------------------------------------------------------------- il portale dalla porta del circolo

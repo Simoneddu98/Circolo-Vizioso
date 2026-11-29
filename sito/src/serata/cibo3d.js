@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { preparaGPU } from '../gpu.js';
 
 // colore di ogni ingrediente sulla pizza e nel kebab
 const COLORI = {
@@ -30,6 +31,12 @@ export class Food {
       g.scene.traverse((o) => { if (/^(Food_|Prop_)/.test(o.name)) this.models[o.name] = o; });
       for (const o of Object.values(this.models)) o.traverse((m) => { if (m.isMesh) m.castShadow = false; });
       if (this.phoneWanted) this.showPhone(true);
+      // pronto per la scheda grafica adesso, non quando arriva il primo ordine (in mezzo al gioco): un attimo nella scena,
+      // nascosto, per la compilazione con le luci del circolo
+      const tmp = g.scene;
+      tmp.visible = false;
+      ctx.scene.add(tmp);
+      preparaGPU(ctx.renderer, { scene: ctx.scene, camera: ctx.camera, mostra: [tmp] }).finally(() => tmp.removeFromParent());
     }, undefined, () => { this.models = {}; });
   }
 

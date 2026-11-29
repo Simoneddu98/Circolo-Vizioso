@@ -1,5 +1,5 @@
 // "La storia", capitolo 3: la scatola nera sul biliardo. Domande "esistenziali" su ciò di cui conosciamo l'inizio e la
-// fine ma non il mezzo. Si scrive la propria idea (o si salta), poi si leggono quelle di chi è passato prima. Nessun
+// fine ma non il mezzo. Si scrive la propria idea (o si salta: anche inviare a campo vuoto va avanti), poi si leggono quelle di chi è passato prima. Nessun
 // tempo che corre: si scrive con calma. Le idee si raccolgono in src/storia/idee.js.
 import { shuffle } from '../serata/regole.js';
 
@@ -49,12 +49,15 @@ export function createScatola(api) {
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); invia(ta.value); } });
     card.querySelector('[data-a="invia"]').addEventListener('click', () => invia(ta.value));
     card.querySelector('[data-a="salta"]').addEventListener('click', () => mostraAltri(null));
-    setTimeout(() => ta.focus(), 50);
+    // sul telefono niente cursore automatico: la tastiera si aprirebbe da sola e coprirebbe i pulsanti (anche "Salta")
+    if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => ta.focus(), 50);
   }
 
+  // scrivere è un invito, non un obbligo: con il campo vuoto (o quasi) si va avanti come con "Salta"
   async function invia(testo) {
+    if (String(testo ?? '').trim().length < 3) { mostraAltri(null); return; }
     const ok = await api.idee.invia(domande[i].id, testo);
-    if (!ok) { api.overlay.pop(cfg.troppoCorta, 1.4, '#ff8a70'); return; }
+    if (!ok) { mostraAltri(null); return; }
     scritte++;
     mostraAltri(testo.trim());
   }

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { preparaGPU } from './gpu.js';
 
 const carica = (url) => new Promise((res) =>
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(url, (g) => res(g.scene), undefined, (e) => { console.error('[circolo] jukebox', url, e); res(null); }));
@@ -42,6 +43,7 @@ export async function creaJukebox(ctx) {
     const prof = (b0.max.z - b0.min.z) * s;
     g.position.set(m.x, 0, m.muro + m.verso * (prof / 2 + cfg.stacco));
     scena.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+    g.visible = false;                                      // compare quando la scheda grafica è pronta (sotto)
     ctx.scene.add(g);
     g.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(g);
@@ -50,5 +52,8 @@ export async function creaJukebox(ctx) {
     ctx.interactions.addTarget(g, 'jukebox', { modello: m.nome });
     gruppi.push(g);
   }
+  // texture a gruppetti e shader in parallelo, poi si mostrano: niente scatto quando arrivano
+  await preparaGPU(ctx.renderer, { scene: ctx.scene, camera: ctx.camera, mostra: gruppi });
+  for (const g of gruppi) g.visible = true;
   return { gruppi };
 }

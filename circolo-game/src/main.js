@@ -33,6 +33,7 @@ import { Racconto } from './storia/racconto.js';
 import { creaBacheca } from './storia/bacheca.js';
 import { setupPorta } from './porta.js';
 import { creaJukebox } from './jukebox.js';
+import { preparaGPU } from './gpu.js';
 import { Plus } from './plus.js';
 import { creaPlusUI } from './plusui.js';
 import { creaTastoAudio } from './audiosession.js';
@@ -121,10 +122,17 @@ async function prepareGPU() {
   });
   collect(scene);
   collect(ctx.hands?.scene);
+  // i pezzi dei minigiochi nascosti finché non si gioca (freccette, palle, stecca): visibili solo per la chiamata, così la
+  // prima partita non scatta (three.js decide cosa compilare nel momento della chiamata)
+  const daGioco = [];
+  ctx.root?.traverse((o) => { if (o.userData.start_hidden && !o.userData.marker_plane) daGioco.push(o); });
+  const nascosti = daGioco.map((o) => [o, o.visible]);
+  for (const [o] of nascosti) o.visible = true;
   const compiled = Promise.all([
     renderer.compileAsync?.(scene, camera),
     ctx.hands?.scene && renderer.compileAsync?.(ctx.hands.scene, ctx.hands.camera ?? camera),
   ]).catch(() => {});
+  for (const [o, v] of nascosti) o.visible = v;
   const list = [...textures];
   for (let i = 0; i < list.length;) {
     const t0 = performance.now();
@@ -134,6 +142,12 @@ async function prepareGPU() {
   }
   // shader: si aspetta, ma non per sempre (un driver che non risponde non deve lasciare il pulsante spento)
   await Promise.race([compiled, new Promise((r) => setTimeout(r, 10000))]);
+  // la sala del cinema e la stanzetta (nascoste e lontane): una alla volta, con le sue luci accese come quando ci si è
+  // dentro. Tutta la scena, non solo la sala: con le luci della sala cambia il conto delle luci anche per il resto (per
+  // esempio i personaggi, che three.js disegna anche da lontano), e si ricompilava tutto entrando (fino a 0,6 s fermi)
+  for (const g of [racconto?.room?.group, racconto?.stanza?.group]) {
+    if (g) await preparaGPU(renderer, { scene, camera, mostra: [g], roots: [], attesaMax: 5000 });
+  }
   ui.setProgress(LOAD_SHARE + (1 - LOAD_SHARE) * 0.95, label);
   await yieldToBrowser();
   if (fitView()) draw();                                  // fotogramma di prova: ombra e shader delle ombre

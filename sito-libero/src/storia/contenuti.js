@@ -11,6 +11,8 @@ export const STORIA = {
   storageKeyUnico: 'circolo.progress.unico.v1',
   giro: 'Il circolo è aperto: ogni porta porta da qualche parte',
   chiusa: { label: 'Porta chiusa', toast: 'Chiusa. Si apre quando esce il brano.' },
+  precaricaVicino: 5,                       // metri dalla porta nuova a cui strada e macchina cominciano a scaricarsi
+  stradaCarica: 'Si prepara la strada…',
   storageKey: 'circolo.progress.storia.v1',
   passi: [
     { goal: 'cronico', text: 'Parla con Cronico: ti aspetta qui all\'ingresso', locked: 'Prima parla con Cronico' },

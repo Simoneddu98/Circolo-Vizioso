@@ -322,6 +322,12 @@ export class Racconto {
       if (this.left <= 0) this._endFilm();
       return;
     }
+    // gioco unico: strada e macchina (~5 MB) cominciano a scaricarsi quando ci si avvicina alla porta nuova, non all'avvio
+    // (sul telefono pesano) e non solo quando la si apre (si aspetterebbe davanti al titolo)
+    if (this.unico && !this.precaricata && !this.inStrada && this.portaEst && aperto('cometiva')) {
+      const s = this.portaEst.soglia, p = ctx.player.position;
+      if (s && Math.hypot(p.x - s.x, p.z - s.z) < this.cfg.precaricaVicino) this._precarica();
+    }
     if (this.wait > 0) { this.wait -= dt; return; }
     if (this.unico) return;
     const goal = this.progress.goal;
@@ -1032,19 +1038,24 @@ export class Racconto {
   }
 
   // strada e macchina in sottofondo, poi shader e texture pronti: quando si apre la porta non si aspetta niente
-  async _precarica() {
-    if (this.precaricata) return;
+  // Sempre la stessa promessa: chi apre la porta mentre il caricamento è a metà aspetta che finisca davvero
+  _precarica() {
+    if (this.precaricaP) return this.precaricaP;
     this.precaricata = true;
-    for (const src of [this.cfg.fumoLogo, this.cfg.bbLogo]) new Image().src = src;
-    await this.strada.load();
-    await this.auto.load();
-    this._targetsStrada();
-    await this.strada.prepara();
-    // il portale si disegna una volta subito, così i suoi shader (con il piano di taglio) sono già pronti
-    const P = this.cfg.portaEst;
-    this.portaleP ??= this.strada.portale(new THREE.Vector3(P.centro[0], 0, P.centro[1]), new THREE.Vector3(1, 0, 0));
+    this.precaricaP = (async () => {
+      for (const src of [this.cfg.fumoLogo, this.cfg.bbLogo]) new Image().src = src;
+      await this.strada.load();
+      await this.auto.load();
+      this._targetsStrada();
+      await this.strada.prepara();
+      // il portale si disegna una volta subito, così i suoi shader (con il piano di taglio) sono già pronti
+      const P = this.cfg.portaEst;
+      this.portaleP ??= this.strada.portale(new THREE.Vector3(P.centro[0], 0, P.centro[1]), new THREE.Vector3(1, 0, 0));
       this.portaleP.altraPorta = [this.portaEst?.group, this.portaEst?.inset];
-    this.portaleP.render();
+      this.portaleP.render();
+      this.strada.preparaRitorno([this.portaEst?.group, this.portaEst?.inset]);   // in sottofondo: la vista da casa al circolo
+    })().catch((e) => { console.error('[circolo] strada', e); this.precaricaP = null; this.precaricata = false; });
+    return this.precaricaP;
   }
 
   // dalla porta nuova aperta si vede la strada vera (portale: vedi strada.js)
@@ -1077,7 +1088,10 @@ export class Racconto {
     this.ov.big(`<img src="${this.cfg.ctvLogo}" alt="Come ti va">`);
     const pronta = this._precarica();
     await new Promise((r) => { this.titleT = setTimeout(r, this.cfg.logoDurata * 1000); });
+    let pronto = false;
+    const avviso = setTimeout(() => { if (!pronto) ctx.ui.toast(this.cfg.stradaCarica, 30); }, 600);   // rete lenta: si dice cosa succede
     await pronta; await this.strada.ready; await this.auto.ready;
+    pronto = true; clearTimeout(avviso); ctx.ui.toast(null);
     if (this.stage !== 'titolo') return;
     this.ov.big(null);
     this.titleT = setTimeout(() => {
