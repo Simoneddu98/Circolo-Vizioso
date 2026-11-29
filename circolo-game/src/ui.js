@@ -71,10 +71,11 @@ export class UI {
     document.body.append(r);
   }
 
-  setProgress(p) {
+  // label: la fase (scaricamento o preparazione per la scheda grafica); al 100% "Pronto"
+  setProgress(p, label = 'Caricamento del circolo…') {
     const pct = Math.round(p * 100);
     this.el.progress.style.width = pct + '%';
-    this.el.loadLabel.textContent = pct < 100 ? `Caricamento del circolo… ${pct}%` : 'Pronto';
+    this.el.loadLabel.textContent = pct < 100 ? `${label} ${pct}%` : 'Pronto';
   }
 
   ready() {
